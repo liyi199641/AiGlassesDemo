@@ -60,12 +60,12 @@ Always add `sdk-core`, then optional scheme modules (one or more). `SdkConfig.ch
 
 ```gradle
 // Required
-implementation("com.fission.wear.glasses:sdk-core:2.0.3")
+implementation("com.fission.wear.glasses:sdk-core:2.0.4")
 implementation("io.reactivex.rxjava3:rxjava:3.1.6")
 
 // Optional (one or more)
 implementation("com.fission.wear.glasses:sdk-ly:2.0.3")    // LY
-implementation("com.fission.wear.glasses:sdk-rtk:2.0.3")   // RTK
+implementation("com.fission.wear.glasses:sdk-rtk:2.0.4")   // RTK
 implementation("com.fission.wear.glasses:sdk-tb:2.0.1")  // TB
 
 // Optional: A/V call translation (Zego). Skip if you only need AI dialogue / translation.

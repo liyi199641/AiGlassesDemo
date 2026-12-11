@@ -10,5 +10,6 @@ sealed class Screen(val route: String) {
     object Live : Screen("live_streaming")
     object Call : Screen("av_call")
     object AppSettings : Screen("app_settings")
+    object ImuParse : Screen("imu_parse")
 
 }

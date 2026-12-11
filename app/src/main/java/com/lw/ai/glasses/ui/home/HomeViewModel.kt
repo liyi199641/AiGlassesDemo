@@ -93,6 +93,7 @@ class HomeViewModel @Inject constructor(
             _uiState.update {
                 it.copy(showBtConnectionStatus = channel != GlassesConstant.ChannelType.RTK)
             }
+            updateFeatures()
         }
     }
 
@@ -445,6 +446,7 @@ class HomeViewModel @Inject constructor(
         _uiState.update {
             it.copy(showBtConnectionStatus = channel != GlassesConstant.ChannelType.RTK)
         }
+        updateFeatures()
         val resolved = AiAgentConfigBuilder.resolveEnvironment(snapshot)
         AiAgentConfigBuilder.applyResolvedEnvironmentToGlobals(resolved)
         AiAssistantClient.getInstance().initializeAiClient(
@@ -603,9 +605,13 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun updateFeatures() {
+        val showImuParse = currentSdkChannel == GlassesConstant.ChannelType.RTK
         _uiState.update { currentState ->
             currentState.copy(
-                features = HomeUiState.initialFeatures(currentState.pendingSyncPhotosCount)
+                features = HomeUiState.initialFeatures(
+                    pendingSyncPhotosCount = currentState.pendingSyncPhotosCount,
+                    showImuParse = showImuParse,
+                ),
             )
         }
     }

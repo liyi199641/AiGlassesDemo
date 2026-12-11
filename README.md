@@ -62,12 +62,12 @@ tools:targetApi="33" />
 
 ```gradle
 // 必选
-implementation("com.fission.wear.glasses:sdk-core:2.0.3")
+implementation("com.fission.wear.glasses:sdk-core:2.0.4")
 implementation("io.reactivex.rxjava3:rxjava:3.1.6")
 
 // 按需（可多选）
 implementation("com.fission.wear.glasses:sdk-ly:2.0.3")    // LY
-implementation("com.fission.wear.glasses:sdk-rtk:2.0.3")   // RTK
+implementation("com.fission.wear.glasses:sdk-rtk:2.0.4")   // RTK
 implementation("com.fission.wear.glasses:sdk-tb:2.0.1")  // TB
 
 // 可选：音视频通话翻译（即构）。仅 AI 对话 / 翻译时不要引入

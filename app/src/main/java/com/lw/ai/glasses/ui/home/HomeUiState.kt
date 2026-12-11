@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.filled.Functions
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.lw.ai.glasses.R
 enum class ConnectionState(val value: Int) {
@@ -49,7 +50,22 @@ data class HomeUiState(
     val features: List<Feature> = emptyList()
 ) {
     companion object {
-        fun initialFeatures(pendingSyncPhotosCount: Int): List<Feature> {
+        fun initialFeatures(
+            pendingSyncPhotosCount: Int,
+            showImuParse: Boolean = false,
+        ): List<Feature> {
+            val imuFeature = if (showImuParse) {
+                listOf(
+                    Feature(
+                        id = "imu_parse",
+                        nameRes = R.string.feature_imu_parse,
+                        icon = Icons.Default.ScreenRotation,
+                        route = "imu_parse",
+                    ),
+                )
+            } else {
+                emptyList()
+            }
             return listOf(
                 Feature(
                     id = "sync_photos", // 使用路由作为唯一ID
@@ -58,6 +74,7 @@ data class HomeUiState(
                     route = "sync_photos",
                     badgeCount = pendingSyncPhotosCount
                 ),
+            ) + imuFeature + listOf(
                 Feature(
                     id = "device_control",
                     nameRes = R.string.feature_device_control,
@@ -105,7 +122,7 @@ data class HomeUiState(
                     nameRes = R.string.feature_glasses_settings,
                     icon = Icons.Default.Settings,
                     route = "glasses_settings"
-                )
+                ),
             )
         }
     }

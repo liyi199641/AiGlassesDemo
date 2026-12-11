@@ -19,6 +19,7 @@ import com.lw.ai.glasses.ui.imageocr.ImageTranslateScreen
 import com.lw.ai.glasses.ui.live.LiveScreen
 import com.lw.ai.glasses.ui.setting.SettingScreen
 import com.lw.ai.glasses.ui.translate.TranslatorScreen
+import com.lw.ai.glasses.ui.imuparse.ImuParseScreen
 import com.lw.ai.glasses.ui.update.UpdateScreen
 
 @SuppressLint("RestrictedApi", "UnrememberedGetBackStackEntry")
@@ -89,6 +90,10 @@ fun AppNavHost() {
 
         composable(Screen.TranslateImage.route) {
             ImageTranslateScreen(onNavigateBack = navigateBack)
+        }
+
+        composable(Screen.ImuParse.route) {
+            ImuParseScreen(onNavigateBack = navigateBack)
         }
     }
 }
