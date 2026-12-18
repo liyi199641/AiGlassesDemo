@@ -100,6 +100,7 @@ fun DeviceControlScreen(
         viewModel.loadCurrentVolume()
         viewModel.loadDeviceSupportedFeatures()
         viewModel.loadActionState()
+        viewModel.loadOffvoiceLicenseState()
     }
 
     Scaffold(
@@ -279,6 +280,20 @@ fun DeviceControlScreen(
                         text = stringResource(R.string.device_action_status_label, wearStatusText),
                         active = uiState.isWearing == true,
                         visual = ActionStatusVisual.WEAR,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val offvoiceLicenseText = when (uiState.offvoiceLicensed) {
+                        true -> stringResource(R.string.offvoice_license_status_authorized)
+                        false -> stringResource(R.string.offvoice_license_status_unauthorized)
+                        null -> stringResource(R.string.offvoice_license_status_unknown)
+                    }
+                    ActionStatusIndicator(
+                        text = stringResource(
+                            R.string.offvoice_license_status_label,
+                            offvoiceLicenseText,
+                        ),
+                        active = uiState.offvoiceLicensed == true,
+                        visual = ActionStatusVisual.RECORD_AUDIO,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     FullWidthButton(text = stringResource(R.string.refresh_device_status), onClick = viewModel::refreshDeviceState)

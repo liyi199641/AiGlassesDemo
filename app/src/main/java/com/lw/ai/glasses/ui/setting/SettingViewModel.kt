@@ -454,6 +454,7 @@ class SettingViewModel @Inject constructor(
             burstPhotoCount = update.burstPhotoCount ?: burstPhotoCount,
             orientation = update.orientation ?: orientation,
             recordingLimitSupported = update.recordingLimitSupported ?: recordingLimitSupported,
+            offvoiceLicensed = update.offvoiceLicensed ?: offvoiceLicensed,
         )
     }
 

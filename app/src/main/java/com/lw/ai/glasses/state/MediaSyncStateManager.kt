@@ -51,6 +51,8 @@ data class MediaSyncState(
     val previewItems: List<MediaSyncPreviewItem> = emptyList(),
     /** 眼镜端待同步媒体数量；null 表示尚未查询或未连接。 */
     val pendingDeviceMediaCount: Int? = null,
+    /** RTK 8735 Wi‑Fi 工作任务状态（见 [CmdResultEvent.WifiWorkState]）。 */
+    val wifiWorkState: GlassesConstant.RtkWifiWorkState? = null,
 )
 
 /**
@@ -139,6 +141,10 @@ class MediaSyncStateManager @Inject constructor(
 
                     is CmdResultEvent.MediaFileCount -> {
                         _state.update { it.copy(pendingDeviceMediaCount = events.count) }
+                    }
+
+                    is CmdResultEvent.WifiWorkState -> {
+                        _state.update { it.copy(wifiWorkState = events.state) }
                     }
 
                     is CmdResultEvent.ActionSync -> {

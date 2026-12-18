@@ -21,6 +21,7 @@
 - [8. 直播](#8-直播)
   - [8.6 直播体验配置（抖音 Key / 包名 / 签名）](#86-直播体验配置抖音-key--包名--签名)
 - [9. SDK Flow 流监听](#9-sdk-flow-流监听)
+  - [RTK Wi‑Fi 工作状态（仅 RTK）](#rtk-wi-fi-工作状态仅-rtk)
 - [10. 眼镜设置功能](#10-眼镜设置功能)
 - [11. OTA 升级](#11-ota-升级)
 - [12. 错误码说明](#12-错误码说明)
@@ -62,13 +63,13 @@ tools:targetApi="33" />
 
 ```gradle
 // 必选
-implementation("com.fission.wear.glasses:sdk-core:2.0.4")
+implementation("com.fission.wear.glasses:sdk-core:2.0.5")
 implementation("io.reactivex.rxjava3:rxjava:3.1.6")
 
 // 按需（可多选）
-implementation("com.fission.wear.glasses:sdk-ly:2.0.3")    // LY
-implementation("com.fission.wear.glasses:sdk-rtk:2.0.4")   // RTK
-implementation("com.fission.wear.glasses:sdk-tb:2.0.1")  // TB
+implementation("com.fission.wear.glasses:sdk-ly:2.0.4")    // LY
+implementation("com.fission.wear.glasses:sdk-rtk:2.0.5")   // RTK
+implementation("com.fission.wear.glasses:sdk-tb:2.0.2")  // TB
 
 // 可选：音视频通话翻译（即构）。仅 AI 对话 / 翻译时不要引入
 implementation("com.fission.wear.glasses:sdk-ai-call:2.0.1")
@@ -618,9 +619,11 @@ RTK 同步 JPG 时是否执行畸变校正，由 `SdkConfig.deviceLensType` 决�
 | `DownloadSuccess` | 单文件下载完成（`filePath` / `fpath` / `fileSizeInBytes` 等） | ✓ | ✓ |
 | `DownloadSkipped` | 单文件无效被跳过，不计入成功数 | ✓ | — |
 | `BatchDownloadFinished` | 整批处理结束（`successCount` / `totalFileCount`） | ✓ | ✓ |
-| `Failed` | 同步失败（`reason` / `code`）；RTK 开启 AP / 连热点失败为 `3501` / `3504` 等，见 [35xx](#-rtk-softap-共用错误3501---3505) | ✓ | ✓ |
+| `Failed` | 同步失败（`reason` / `code`）；RTK 开启 AP / 连热点失败为 `3501` / `3504` 等，Wi‑Fi 任务占用为 `3506`，见 [35xx](#-rtk-softap-共用错误3501---3506) | ✓ | ✓ |
 
 `ThumbnailsReady.thumbnails` 元素类型为 `ThumbnailItem`（`fpath` / `index` / `thumbnailUrl`），可与 `DownloadSuccess.fpath` 关联预览项。RTK 方案不回调 `ThumbnailsReady`、`DownloadSkipped`；`DownloadSuccess` 中 `remoteUrl`、`fpath`、`fileModifiedTime` 可能为空。
+
+> **RTK**：同步前 SDK 会自动查询 Wi‑Fi 工作状态；若眼镜正占用传文件 / 直播 / OTA，会回调 `FileSyncEvent.Failed(code = 3506)`。用法见 [RTK Wi‑Fi 工作状态](#rtk-wi-fi-工作状态仅-rtk)。
 
 > 需定位、Wi-Fi 相关权限，见 [第 1 节](#1-添加权限) 与 Demo 中媒体同步页申请逻辑。
 
@@ -769,9 +772,10 @@ GlassesManage.stopLiveStreaming()
 **错误码与默认文案（App 定制 UI）**：
 
 - 直播会话错误：`GlassesConstant.ERROR_CODE_LIVE_*`（3201–3214，不含 AP 链路）
-- **RTK 开启 AP / 连热点**（与 OTA、媒体同步共用）：`GlassesConstant.ERROR_CODE_RTK_*`（3501–3505），别名见 `RtkSoftApErrors` / `LiveStreamErrors.CODE_HOTSPOT_*`、`CODE_WIFI_JOIN_*`
+- **RTK 开启 AP / 连热点 / Wi‑Fi 任务占用**（与 OTA、媒体同步共用）：`GlassesConstant.ERROR_CODE_RTK_*`（3501–3506），别名见 `RtkSoftApErrors` / `LiveStreamErrors.CODE_HOTSPOT_*`、`CODE_WIFI_JOIN_*`、`CODE_WIFI_SESSION_BUSY`
 - 默认说明：`LiveStreamErrors.defaultReason(code)`、`RtkSoftApErrors.defaultReason(code)`
 - **App 应优先根据 `code` 展示文案**；`reason` 为 SDK 默认说明，可作兜底或日志
+- **RTK**：开播前 SDK 会自动查询 Wi‑Fi 工作状态；若眼镜正占用传文件 / 直播 / OTA，会回调 `LiveEvent.Failed(code = 3506)`。用法见 [RTK Wi‑Fi 工作状态](#rtk-wi-fi-工作状态仅-rtk)
 
 ```kotlin
 import com.fission.wear.glasses.sdk.live.LiveStreamErrors
@@ -786,11 +790,19 @@ when (event) {
             )
         }
     }
+    is LiveEvent.Failed -> {
+        when (event.code) {
+            LiveStreamErrors.CODE_WIFI_SESSION_BUSY -> showMessage(event.reason) // 3506
+            else -> showMessage(
+                appMessageFor(event.code) ?: LiveStreamErrors.defaultReason(event.code).ifBlank { event.reason }
+            )
+        }
+    }
     else -> Unit
 }
 ```
 
-完整错误码表见 [第 12 节 · RTK SoftAP 共用（3501–3505）](#-rtk-softap-共用错误3501---3505) 与 [直播错误（3201–3214）](#-直播错误3201---3214)。
+完整错误码表见 [第 12 节 · RTK SoftAP 共用（3501–3506）](#-rtk-softap-共用错误3501---3506) 与 [直播错误（3201–3214）](#-直播错误3201---3214)。
 
 > Demo：`LiveViewModel` + `LiveScreen`。直播能力与参数解析因渠道（LY / RTK / TB 等）及固件版本而异，接入前请确认 `SdkConfig.channel`。
 
@@ -841,7 +853,97 @@ Demo（`app` 模块）对接抖音直播时，需使用与抖音开放平台登�
 - 设备设置、设备状态、媒体文件、电量、按键动作等结果请关注 `CmdResultEvent` 子类
 - RTK 高清拍照参数：`CmdResultEvent.LifePhotoConfigResult(success)`（见 [10.8](#8️⃣-设备侧采集与拍照)）
 - RTK SoftAP 名称/密码：`CmdResultEvent.WifiApConfigResult(success)`（见下方 [§6 RTK](#rtk-方案)）
+- RTK Wi‑Fi 工作状态：`CmdResultEvent.WifiWorkState(state)`（见下方）
 
+### **RTK Wi‑Fi 工作状态（仅 RTK）**
+
+RTK 在发起下列操作前，SDK 会**自动**查询眼镜当前 Wi‑Fi 工作任务，并通过 `GlassesManage.eventFlow()` 上报；上层**无需**单独调用查询接口。
+
+| 触发 API | SDK 行为 | 占用冲突时上层收到 |
+|----------|----------|-------------------|
+| `GlassesManage.startRtkOta(...)` | 查询并做互斥预检 | `OTAEvent.Failed(code = 3506)` |
+| `GlassesManage.syncAllMediaFile(...)` | 查询并做互斥预检 | `FileSyncEvent.Failed(code = 3506)` |
+| `GlassesManage.startLiveStreaming(...)` | 查询并做互斥预检 | `LiveEvent.Failed(code = 3506)` |
+| `GlassesManage.startDeviceRecording()` | 仅查询并上报状态 | —（不因互斥拒绝） |
+| `GlassesManage.startDeviceVideoRecording()` | 仅查询并上报状态 | —（不因互斥拒绝） |
+| `GlassesManage.takePicture(...)` | 仅查询并上报状态 | —（不因互斥拒绝） |
+
+**订阅示例**：
+
+```kotlin
+viewModelScope.launch {
+    GlassesManage.eventFlow().collect { event ->
+        when (event) {
+            is CmdResultEvent.WifiWorkState -> {
+                // event.state: GlassesConstant.RtkWifiWorkState
+                when (event.state) {
+                    GlassesConstant.RtkWifiWorkState.IDLE -> { /* 空闲，可发起 OTA / 同步 / 直播 */ }
+                    GlassesConstant.RtkWifiWorkState.LIVE,
+                    GlassesConstant.RtkWifiWorkState.FILE_TRANSFER,
+                    GlassesConstant.RtkWifiWorkState.OTA -> {
+                        // 建议禁用「开播 / 同步 / OTA」入口，或提示用户结束后再试
+                    }
+                    GlassesConstant.RtkWifiWorkState.SNAPSHOT,
+                    GlassesConstant.RtkWifiWorkState.RECORD_AUDIO,
+                    GlassesConstant.RtkWifiWorkState.RECORD_VIDEO -> {
+                        // 设备侧采集中，可按产品策略提示或限制相关操作
+                    }
+                    GlassesConstant.RtkWifiWorkState.MULTI_TASK -> {
+                        // 多项任务同时进行
+                    }
+                    GlassesConstant.RtkWifiWorkState.NOT_CONNECTED,
+                    GlassesConstant.RtkWifiWorkState.QUERY_TIMEOUT,
+                    GlassesConstant.RtkWifiWorkState.QUERY_UNAVAILABLE -> {
+                        // 未连上或查询失败；可忽略或提示重试
+                    }
+                    else -> Unit
+                }
+            }
+            is FileSyncEvent.Failed -> {
+                if (event.code == GlassesConstant.ERROR_CODE_RTK_WIFI_SESSION_BUSY) {
+                    // 3506：展示 event.reason（含当前占用任务说明）
+                }
+            }
+            is LiveEvent.Failed -> {
+                if (event.code == GlassesConstant.ERROR_CODE_RTK_WIFI_SESSION_BUSY) {
+                    // 3506
+                }
+            }
+            is OTAEvent.Failed -> {
+                if (event.code == GlassesConstant.ERROR_CODE_RTK_WIFI_SESSION_BUSY) {
+                    // 3506
+                }
+            }
+            else -> Unit
+        }
+    }
+}
+```
+
+**`GlassesConstant.RtkWifiWorkState`**：
+
+| 枚举 | 含义 |
+|------|------|
+| `NOT_CONNECTED` | 设备未连接，未查询 |
+| `QUERY_TIMEOUT` | 查询超时 |
+| `QUERY_UNAVAILABLE` | 查询失败或结果无效 |
+| `IDLE` | 空闲 |
+| `SNAPSHOT` | 拍照中 |
+| `RECORD_VIDEO` | 录像中 |
+| `RECORD_AUDIO` | 录音中 |
+| `LIVE` | 直播中 |
+| `FILE_TRANSFER` | 传文件中 |
+| `MEDIA_SCAN` | 扫盘中 |
+| `OTA` | OTA 中 |
+| `MULTI_TASK` | 多个任务位同时置位 |
+
+**互斥规则（OTA / 同步 / 直播）**：
+
+- 眼镜已在 **传文件 / 直播 / OTA** 时，再发起这三类操作会被拒绝，`code = 3506`（`ERROR_CODE_RTK_WIFI_SESSION_BUSY` / `RtkSoftApErrors.CODE_WIFI_SESSION_BUSY`）。
+- `reason` 会说明当前占用任务，上层直接展示即可；结束后再重试。
+- 拍照 / 录音 / 录像**只上报** `WifiWorkState`，**不会**因上述互斥自动失败；若需限制，由上层根据 `state` 自行控制入口。
+
+> LY / TB 无此事件与 `3506` 互斥预检。
 
 ### **① 搜索设备 - ScanStateEvent**
 - `DeviceFound`：返回 `ScanResult`
@@ -1150,6 +1252,7 @@ GlassesManage.setLifePhotoConfig(
 **回调事件**：
 - 拍照 / 识图：`CmdResultEvent.ImageData`（原始字节）或 `CmdResultEvent.ImageFile`（本地文件路径，视渠道而定）
 - 高清拍照参数（RTK）：`CmdResultEvent.LifePhotoConfigResult(success)`
+- **RTK**：调用 `takePicture` / `startDeviceRecording` / `startDeviceVideoRecording` 前会自动上报 `CmdResultEvent.WifiWorkState`（仅状态，不因 Wi‑Fi 互斥拒绝）。见 [RTK Wi‑Fi 工作状态](#rtk-wi-fi-工作状态仅-rtk)
 - 自定义大模型录音：见 [眼镜原始音频流说明](Glasses-Raw-Audio-Stream.md)（LY / TB / RTK 格式、采样率、帧大小）与 `AudioStateEvent`
 
 > Life Photo：分辨率须为传感器实际支持值；`jpegQuality` 范围 1–9；`rotationDegrees` 仅 0/90/180/270。LY / TB 调用 `setLifePhotoConfig` 为空操作。
@@ -1237,7 +1340,9 @@ BT 与 WiFi 至少传入一种；也可同时升级。仅升 BT 时 `wifiZipPath
 4. DFU 统一激活（`OTAStage.OTA` 进度）
 5. 结果经 `GlassesManage.eventFlow()` 回调 `OTAEvent`（见 [第 9 节](#-ota-升级---otaevent)）
 
-**RTK OTA 错误码**：包校验 / DFU 流程见 [36xx](#-rtk-ota--dfu-错误3601---3608)；开启 SoftAP / 连热点见 [35xx](#-rtk-softap-共用错误3501---3505)（与直播、媒体同步共用）。默认文案：`RtkOtaErrors.defaultReason(code)`、`RtkSoftApErrors.defaultReason(code)`。
+**RTK OTA 错误码**：包校验 / DFU 流程见 [36xx](#-rtk-ota--dfu-错误3601---3608)；开启 SoftAP / 连热点 / Wi‑Fi 任务占用见 [35xx](#-rtk-softap-共用错误3501---3506)（与直播、媒体同步共用，含 `3506`）。默认文案：`RtkOtaErrors.defaultReason(code)`、`RtkSoftApErrors.defaultReason(code)`。
+
+> **RTK**：OTA 前 SDK 会自动查询 Wi‑Fi 工作状态；若眼镜正占用传文件 / 直播 / OTA，会回调 `OTAEvent.Failed(code = 3506)`。用法见 [RTK Wi‑Fi 工作状态](#rtk-wi-fi-工作状态仅-rtk)。
 
 Demo：`UpdateViewModel.startRtkOtaUpgrade()` 支持分别选择 BT bin 与 WiFi zip，或二者同时升级。
 
@@ -1289,11 +1394,11 @@ Demo：`UpdateViewModel.startRtkOtaUpgrade()` 支持分别选择 BT bin 与 WiFi
 | 3104 | ERROR_CODE_DOWNLOAD_NETWORK_ERROR | 网络错误 |
 | 3105 | ERROR_CODE_DOWNLOAD_DELETE | 文件删除失败 |
 
-### 📡 RTK SoftAP 共用错误（3501 - 3505）
+### 📡 RTK SoftAP 共用错误（3501 - 3506）
 
-**RTK 渠道**在 OTA、直播、媒体同步中，「眼镜开启 SoftAP → 手机连接热点」阶段统一使用下列错误码（`FileSyncEvent.Failed` / `LiveEvent.Failed` / `OTAEvent.Failed` 的 `code` 字段）。
+**RTK 渠道**在 OTA、直播、媒体同步中，「Wi‑Fi 任务预检 → 眼镜开启 SoftAP → 手机连接热点」阶段统一使用下列错误码（`FileSyncEvent.Failed` / `LiveEvent.Failed` / `OTAEvent.Failed` 的 `code` 字段）。
 
-默认文案与 Wi‑Fi 连 AP 失败分类：`com.fission.wear.glasses.sdk.rtk.RtkSoftApErrors`；直播侧别名：`LiveStreamErrors.CODE_HOTSPOT_*`、`CODE_WIFI_JOIN_*`（均指向本段）。
+默认文案与 Wi‑Fi 连 AP 失败分类：`com.fission.wear.glasses.sdk.rtk.RtkSoftApErrors`；直播侧别名：`LiveStreamErrors.CODE_HOTSPOT_*`、`CODE_WIFI_JOIN_*`、`CODE_WIFI_SESSION_BUSY`（均指向本段）。状态上报见 [RTK Wi‑Fi 工作状态](#rtk-wi-fi-工作状态仅-rtk)。
 
 | 错误码 | 名称 | 描述 |
 |:-------:|:------|:------|
@@ -1302,6 +1407,7 @@ Demo：`UpdateViewModel.startRtkOtaUpgrade()` 支持分别选择 BT bin 与 WiFi
 | 3503 | ERROR_CODE_RTK_WIFI_JOIN_REJECTED | 用户在系统 Wi‑Fi 弹窗取消/拒绝连接眼镜热点 |
 | 3504 | ERROR_CODE_RTK_WIFI_JOIN_FAILED | 未能连上眼镜热点（非用户明确取消） |
 | 3505 | ERROR_CODE_RTK_WIFI_JOIN_TIMEOUT | 连接眼镜热点超时 |
+| 3506 | ERROR_CODE_RTK_WIFI_SESSION_BUSY | 眼镜 Wi‑Fi 任务占用中（传文件 / 直播 / OTA），请稍后重试；`reason` 含当前占用说明 |
 
 ### 🔄 RTK OTA / DFU 错误（3601 - 3608）
 
@@ -1337,7 +1443,7 @@ Demo：`UpdateViewModel.startRtkOtaUpgrade()` 支持分别选择 BT bin 与 WiFi
 
 通过 `LiveEvent.Failed` / `PreviewFailed` / `Disconnected` 的 `code` 字段回调。App 可按码定制 UI；SDK 默认说明见 `LiveStreamErrors.defaultReason(code)`。
 
-**RTK 开启 AP / 连热点**不在本表，见 [RTK SoftAP 共用（3501–3505）](#-rtk-softap-共用错误3501---3505)。
+**RTK 开启 AP / 连热点 / Wi‑Fi 任务占用**不在本表，见 [RTK SoftAP 共用（3501–3506）](#-rtk-softap-共用错误3501---3506)。
 
 | 错误码 | 名称 | 典型场景 |
 |:-------:|:------|:------|
@@ -1354,11 +1460,11 @@ Demo：`UpdateViewModel.startRtkOtaUpgrade()` 支持分别选择 BT bin 与 WiFi
 
 **阶段区分（重要）**：
 
-- **开播前置**（`startLiveStreaming` 入口）：`3201`、`3210`、`3214`
+- **开播前置**（`startLiveStreaming` 入口）：`3201`、`3210`、`3214`；RTK Wi‑Fi 任务占用：`3506`
 - **连接/预览阶段**（未正式推流）：RTK 常见 `3501`–`3505`（AP 链路）、`3207`–`3208`
 - **推流进行中**：常见 `3209`、`3210`–`3213`；`3209` 不应再用于「用户取消连 Wi‑Fi」
 
-**相关 Wi‑Fi 码**：LY 媒体同步/OTA 见 [3001–3008](#-wi-fi-连接错误3001---3008)；RTK 连眼镜 AP 见 [3501–3505](#-rtk-softap-共用错误3501---3505)。
+**相关 Wi‑Fi 码**：LY 媒体同步/OTA 见 [3001–3008](#-wi-fi-连接错误3001---3008)；RTK 连眼镜 AP / 任务占用见 [3501–3506](#-rtk-softap-共用错误3501---3506)。
 
 > 杰理 OTA 升级过程中的错误码说明请参考：[**官方文档 OTA 错误码**](https://doc.zh-jieli.com/Apps/Android/ota/zh-cn/master/development/interface_desc.html#id7)
 

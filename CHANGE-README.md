@@ -157,3 +157,7 @@
 core:2.0.4 rtk:2.0.4 ly:2.0.3 tb:2.0.1 ai-call:2.0.1
 -rtk新增视频IMU解析
 -AI连续问答相关问题修复
+
+core:2.0.5 rtk:2.0.5 ly:2.0.4 tb:2.0.2 ai-call:2.0.1
+-rtk新增友杰离线语音授权
+-rtk新增自定义协议 WIFI状态，WIFI下电

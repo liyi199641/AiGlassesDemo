@@ -21,6 +21,7 @@
 - [8. Live Streaming](#8-live-streaming)
   - [8.6 Live Experience Config (Douyin Key / Package Name / Signing)](#86-live-experience-config-douyin-key--package-name--signing)
 - [9. SDK Flow Events](#9-sdk-flow-events)
+  - [RTK Wi‑Fi work state (RTK only)](#rtk-wi-fi-work-state-rtk-only)
 - [10. Device Settings](#10-device-settings)
 - [11. OTA Upgrade](#11-ota-upgrade)
 - [12. Error Codes](#12-error-codes)
@@ -60,13 +61,13 @@ Always add `sdk-core`, then optional scheme modules (one or more). `SdkConfig.ch
 
 ```gradle
 // Required
-implementation("com.fission.wear.glasses:sdk-core:2.0.4")
+implementation("com.fission.wear.glasses:sdk-core:2.0.5")
 implementation("io.reactivex.rxjava3:rxjava:3.1.6")
 
 // Optional (one or more)
-implementation("com.fission.wear.glasses:sdk-ly:2.0.3")    // LY
-implementation("com.fission.wear.glasses:sdk-rtk:2.0.4")   // RTK
-implementation("com.fission.wear.glasses:sdk-tb:2.0.1")  // TB
+implementation("com.fission.wear.glasses:sdk-ly:2.0.4")    // LY
+implementation("com.fission.wear.glasses:sdk-rtk:2.0.5")   // RTK
+implementation("com.fission.wear.glasses:sdk-tb:2.0.2")  // TB
 
 // Optional: A/V call translation (Zego). Skip if you only need AI dialogue / translation.
 implementation("com.fission.wear.glasses:sdk-ai-call:2.0.1")
@@ -618,9 +619,11 @@ Whether RTK JPG distortion correction runs is controlled by `SdkConfig.deviceLen
 | `DownloadSuccess` | File saved locally (`filePath` / `fpath` / `fileSizeInBytes`, etc.) | ✓ | ✓ |
 | `DownloadSkipped` | Single invalid file skipped; not counted as success | ✓ | — |
 | `BatchDownloadFinished` | Batch complete (`successCount` / `totalFileCount`) | ✓ | ✓ |
-| `Failed` | Sync failed (`reason` / `code`); RTK AP enable/join failures use `3501` / `3504`, etc. — see [35xx](#rtk-softap-shared-errors-3501---3505) | ✓ | ✓ |
+| `Failed` | Sync failed (`reason` / `code`); RTK AP enable/join failures use `3501` / `3504`, etc.; Wi‑Fi session busy is `3506` — see [35xx](#rtk-softap-shared-errors-3501---3506) | ✓ | ✓ |
 
 `ThumbnailsReady.thumbnails` items are `ThumbnailItem` (`fpath` / `index` / `thumbnailUrl`); match them to `DownloadSuccess.fpath` for preview UI. RTK does not emit `ThumbnailsReady` or `DownloadSkipped`; `DownloadSuccess.remoteUrl`, `fpath`, and `fileModifiedTime` may be empty on RTK.
+
+> **RTK**: before sync, the SDK queries Wi‑Fi work state automatically. If the glasses are busy with file transfer / live / OTA, you get `FileSyncEvent.Failed(code = 3506)`. See [RTK Wi‑Fi work state](#rtk-wi-fi-work-state-rtk-only).
 
 > Location and Wi-Fi permissions are required (see [section 1](#1-permissions) and Demo media sync page).
 
@@ -769,9 +772,10 @@ GlassesManage.stopLiveStreaming()
 **Error codes and default text (for App UI)**:
 
 - Live session errors: `GlassesConstant.ERROR_CODE_LIVE_*` (3201–3214, excluding AP link)
-- **RTK enable AP / join hotspot** (shared by OTA, live, media sync): `GlassesConstant.ERROR_CODE_RTK_*` (3501–3505); aliases in `RtkSoftApErrors` / `LiveStreamErrors.CODE_HOTSPOT_*`, `CODE_WIFI_JOIN_*`
+- **RTK enable AP / join hotspot / Wi‑Fi session busy** (shared by OTA, live, media sync): `GlassesConstant.ERROR_CODE_RTK_*` (3501–3506); aliases in `RtkSoftApErrors` / `LiveStreamErrors.CODE_HOTSPOT_*`, `CODE_WIFI_JOIN_*`, `CODE_WIFI_SESSION_BUSY`
 - Default messages: `LiveStreamErrors.defaultReason(code)`, `RtkSoftApErrors.defaultReason(code)`
 - **Apps should branch on `code` first**; `reason` is the SDK default message (fallback / logging)
+- **RTK**: before start, the SDK queries Wi‑Fi work state automatically. If the glasses are busy with file transfer / live / OTA, you get `LiveEvent.Failed(code = 3506)`. See [RTK Wi‑Fi work state](#rtk-wi-fi-work-state-rtk-only)
 
 ```kotlin
 import com.fission.wear.glasses.sdk.live.LiveStreamErrors
@@ -786,11 +790,19 @@ when (event) {
             )
         }
     }
+    is LiveEvent.Failed -> {
+        when (event.code) {
+            LiveStreamErrors.CODE_WIFI_SESSION_BUSY -> showMessage(event.reason) // 3506
+            else -> showMessage(
+                appMessageFor(event.code) ?: LiveStreamErrors.defaultReason(event.code).ifBlank { event.reason }
+            )
+        }
+    }
     else -> Unit
 }
 ```
 
-See [Section 13 · RTK SoftAP shared (3501–3505)](#rtk-softap-shared-errors-3501---3505) and [Live streaming errors (3201–3214)](#live-streaming-errors-3201---3214) for the full tables.
+See [Section 12 · RTK SoftAP shared (3501–3506)](#rtk-softap-shared-errors-3501---3506) and [Live streaming errors (3201–3214)](#live-streaming-errors-3201---3214) for the full tables.
 
 > Demo: `LiveViewModel` + `LiveScreen`. Live capabilities and parameter parsing vary by channel (LY / RTK / TB, etc.) and firmware version. Confirm `SdkConfig.channel` before integration.
 
@@ -841,6 +853,97 @@ To integrate Douyin live streaming, the Demo (`app` module) must use the **appli
 - For device settings, device status, media files, battery, and button actions, observe `CmdResultEvent` subclasses.
 - RTK life-photo config: `CmdResultEvent.LifePhotoConfigResult(success)` (see [11.8](#8-device-side-capture-and-photo))
 - RTK SoftAP SSID/password: `CmdResultEvent.WifiApConfigResult(success)` (see [§6 RTK](#rtk-platform))
+- RTK Wi‑Fi work state: `CmdResultEvent.WifiWorkState(state)` (see below)
+
+### RTK Wi‑Fi work state (RTK only)
+
+Before the APIs below, the SDK **automatically** queries the glasses Wi‑Fi work tasks and reports them on `GlassesManage.eventFlow()`. The app does **not** need a separate query API.
+
+| Trigger API | SDK behavior | On exclusive conflict |
+|-------------|--------------|------------------------|
+| `GlassesManage.startRtkOta(...)` | Query + exclusive precheck | `OTAEvent.Failed(code = 3506)` |
+| `GlassesManage.syncAllMediaFile(...)` | Query + exclusive precheck | `FileSyncEvent.Failed(code = 3506)` |
+| `GlassesManage.startLiveStreaming(...)` | Query + exclusive precheck | `LiveEvent.Failed(code = 3506)` |
+| `GlassesManage.startDeviceRecording()` | Query and report only | — (not rejected for exclusivity) |
+| `GlassesManage.startDeviceVideoRecording()` | Query and report only | — (not rejected for exclusivity) |
+| `GlassesManage.takePicture(...)` | Query and report only | — (not rejected for exclusivity) |
+
+**Subscribe**:
+
+```kotlin
+viewModelScope.launch {
+    GlassesManage.eventFlow().collect { event ->
+        when (event) {
+            is CmdResultEvent.WifiWorkState -> {
+                // event.state: GlassesConstant.RtkWifiWorkState
+                when (event.state) {
+                    GlassesConstant.RtkWifiWorkState.IDLE -> { /* idle — OTA / sync / live OK */ }
+                    GlassesConstant.RtkWifiWorkState.LIVE,
+                    GlassesConstant.RtkWifiWorkState.FILE_TRANSFER,
+                    GlassesConstant.RtkWifiWorkState.OTA -> {
+                        // Prefer disabling start-live / sync / OTA, or ask the user to finish first
+                    }
+                    GlassesConstant.RtkWifiWorkState.SNAPSHOT,
+                    GlassesConstant.RtkWifiWorkState.RECORD_AUDIO,
+                    GlassesConstant.RtkWifiWorkState.RECORD_VIDEO -> {
+                        // Device capture in progress — gate UI as needed
+                    }
+                    GlassesConstant.RtkWifiWorkState.MULTI_TASK -> {
+                        // Multiple tasks active
+                    }
+                    GlassesConstant.RtkWifiWorkState.NOT_CONNECTED,
+                    GlassesConstant.RtkWifiWorkState.QUERY_TIMEOUT,
+                    GlassesConstant.RtkWifiWorkState.QUERY_UNAVAILABLE -> {
+                        // Not connected or query failed — ignore or retry
+                    }
+                    else -> Unit
+                }
+            }
+            is FileSyncEvent.Failed -> {
+                if (event.code == GlassesConstant.ERROR_CODE_RTK_WIFI_SESSION_BUSY) {
+                    // 3506: show event.reason (includes busy task)
+                }
+            }
+            is LiveEvent.Failed -> {
+                if (event.code == GlassesConstant.ERROR_CODE_RTK_WIFI_SESSION_BUSY) {
+                    // 3506
+                }
+            }
+            is OTAEvent.Failed -> {
+                if (event.code == GlassesConstant.ERROR_CODE_RTK_WIFI_SESSION_BUSY) {
+                    // 3506
+                }
+            }
+            else -> Unit
+        }
+    }
+}
+```
+
+**`GlassesConstant.RtkWifiWorkState`**:
+
+| Enum | Meaning |
+|------|---------|
+| `NOT_CONNECTED` | Device not connected; query skipped |
+| `QUERY_TIMEOUT` | Query timed out |
+| `QUERY_UNAVAILABLE` | Query failed or result invalid |
+| `IDLE` | Idle |
+| `SNAPSHOT` | Taking photo |
+| `RECORD_VIDEO` | Recording video |
+| `RECORD_AUDIO` | Recording audio |
+| `LIVE` | Live streaming |
+| `FILE_TRANSFER` | File transfer |
+| `MEDIA_SCAN` | Media scan |
+| `OTA` | OTA in progress |
+| `MULTI_TASK` | Multiple task bits set |
+
+**Exclusivity (OTA / sync / live)**:
+
+- If the glasses are already in **file transfer / live / OTA**, starting any of these three again fails with `code = 3506` (`ERROR_CODE_RTK_WIFI_SESSION_BUSY` / `RtkSoftApErrors.CODE_WIFI_SESSION_BUSY`).
+- Show `reason` to the user and retry after the busy task ends.
+- Photo / audio record / video record only emit `WifiWorkState`; they are **not** auto-rejected for the above exclusivity. Gate them in the app from `state` if needed.
+
+> LY / TB do not emit this event and have no `3506` exclusive precheck.
 
 ### 1. Device Scan - `ScanStateEvent`
 - `DeviceFound`: returns `ScanResult`
@@ -1149,6 +1252,7 @@ Maps to RTK `ThumbnailPhotoConfigInfo.Builder`. Used only by `takePicture(takePh
 **Callback events**:
 - Photo / recognition: `CmdResultEvent.ImageData` (raw bytes) or `CmdResultEvent.ImageFile` (local file path, channel-dependent)
 - Life-photo config (RTK): `CmdResultEvent.LifePhotoConfigResult(success)`
+- **RTK**: `takePicture` / `startDeviceRecording` / `startDeviceVideoRecording` automatically emit `CmdResultEvent.WifiWorkState` beforehand (status only; not rejected for Wi‑Fi exclusivity). See [RTK Wi‑Fi work state](#rtk-wi-fi-work-state-rtk-only)
 - Custom LLM recording: see [Glasses Raw Audio Stream](Glasses-Raw-Audio-Stream.md) (LY / TB / RTK format, sample rate, frame size) and `AudioStateEvent`
 
 > Life Photo: resolution must be supported by the sensor; `jpegQuality` is 1–9; `rotationDegrees` only 0/90/180/270. `setLifePhotoConfig` is a no-op on LY / TB.
@@ -1236,7 +1340,9 @@ Provide at least BT or WiFi; both may be upgraded in one call. For BT-only, pass
 4. DFU unified activation (`OTAStage.OTA` progress)
 5. Results are delivered via `OTAEvent` on `GlassesManage.eventFlow()` (see [Section 9](#8-ota-upgrade---otaevent))
 
-**RTK OTA error codes**: package / DFU — [36xx](#rtk-ota--dfu-errors-3601---3608); SoftAP enable / hotspot join — [35xx](#rtk-softap-shared-errors-3501---3505) (shared with live and media sync). Default messages: `RtkOtaErrors.defaultReason(code)`, `RtkSoftApErrors.defaultReason(code)`.
+**RTK OTA error codes**: package / DFU — [36xx](#rtk-ota--dfu-errors-3601---3608); SoftAP enable / hotspot join / Wi‑Fi session busy — [35xx](#rtk-softap-shared-errors-3501---3506) (shared with live and media sync, including `3506`). Default messages: `RtkOtaErrors.defaultReason(code)`, `RtkSoftApErrors.defaultReason(code)`.
+
+> **RTK**: before OTA, the SDK queries Wi‑Fi work state automatically. If the glasses are busy with file transfer / live / OTA, you get `OTAEvent.Failed(code = 3506)`. See [RTK Wi‑Fi work state](#rtk-wi-fi-work-state-rtk-only).
 
 Demo: `UpdateViewModel.startRtkOtaUpgrade()` supports selecting a BT bin, a WiFi zip, or both.
 
@@ -1288,11 +1394,11 @@ Error codes are defined in `GlassesConstant`. Read them from `event.code` or `Fa
 | 3104 | ERROR_CODE_DOWNLOAD_NETWORK_ERROR | Network error |
 | 3105 | ERROR_CODE_DOWNLOAD_DELETE | Failed to delete file |
 
-### RTK SoftAP shared errors (3501 - 3505)
+### RTK SoftAP shared errors (3501 - 3506)
 
-On the **RTK channel**, OTA, live streaming, and media sync share these codes for the **glasses SoftAP enable → phone joins hotspot** phase (`code` on `FileSyncEvent.Failed` / `LiveEvent.Failed` / `OTAEvent.Failed`).
+On the **RTK channel**, OTA, live streaming, and media sync share these codes for the **Wi‑Fi work-state precheck → glasses SoftAP enable → phone joins hotspot** phase (`code` on `FileSyncEvent.Failed` / `LiveEvent.Failed` / `OTAEvent.Failed`).
 
-Default messages and Wi‑Fi join failure classification: `com.fission.wear.glasses.sdk.rtk.RtkSoftApErrors`. Live aliases: `LiveStreamErrors.CODE_HOTSPOT_*`, `CODE_WIFI_JOIN_*` (all map to this range).
+Default messages and Wi‑Fi join failure classification: `com.fission.wear.glasses.sdk.rtk.RtkSoftApErrors`. Live aliases: `LiveStreamErrors.CODE_HOTSPOT_*`, `CODE_WIFI_JOIN_*`, `CODE_WIFI_SESSION_BUSY` (all map to this range). Status reporting: [RTK Wi‑Fi work state](#rtk-wi-fi-work-state-rtk-only).
 
 | Error Code | Name | Description |
 |:-------:|:------|:------|
@@ -1301,6 +1407,7 @@ Default messages and Wi‑Fi join failure classification: `com.fission.wear.glas
 | 3503 | ERROR_CODE_RTK_WIFI_JOIN_REJECTED | User cancelled/rejected system Wi‑Fi dialog for glasses AP |
 | 3504 | ERROR_CODE_RTK_WIFI_JOIN_FAILED | Failed to join glasses AP (not an explicit user cancel) |
 | 3505 | ERROR_CODE_RTK_WIFI_JOIN_TIMEOUT | Timeout joining glasses AP |
+| 3506 | ERROR_CODE_RTK_WIFI_SESSION_BUSY | Glasses Wi‑Fi session busy (file transfer / live / OTA); retry later; `reason` names the busy task |
 
 ### RTK OTA / DFU errors (3601 - 3608)
 
@@ -1336,7 +1443,7 @@ See **[AI guide §11](AI-README-en.md#11-error-codes)**.
 
 Delivered via `LiveEvent.Failed` / `PreviewFailed` / `Disconnected` **`code`**. Customize UI by code; SDK default text: `LiveStreamErrors.defaultReason(code)`.
 
-**RTK AP enable / hotspot join** is not in this table — see [RTK SoftAP shared (3501–3505)](#rtk-softap-shared-errors-3501---3505).
+**RTK AP enable / hotspot join / Wi‑Fi session busy** is not in this table — see [RTK SoftAP shared (3501–3506)](#rtk-softap-shared-errors-3501---3506).
 
 | Error Code | Name | Typical scenario |
 |:-------:|:------|:------|
@@ -1353,10 +1460,10 @@ Delivered via `LiveEvent.Failed` / `PreviewFailed` / `Disconnected` **`code`**. 
 
 **Phase distinction (important)**:
 
-- **Start preconditions** (`startLiveStreaming` entry): `3201`, `3210`, `3214`
+- **Start preconditions** (`startLiveStreaming` entry): `3201`, `3210`, `3214`; RTK Wi‑Fi session busy: `3506`
 - **Connect/preview phase** (not yet pushing): RTK often `3501`–`3505` (AP link), `3207`–`3208`
 - **During push**: `3209`, `3210`–`3213`; `3209` must **not** be used for “user cancelled Wi‑Fi join”
 
-**Related Wi‑Fi codes**: LY media sync / OTA — [3001–3008](#wi-fi-connection-errors-3001---3008); RTK join glasses AP — [3501–3505](#rtk-softap-shared-errors-3501---3505).
+**Related Wi‑Fi codes**: LY media sync / OTA — [3001–3008](#wi-fi-connection-errors-3001---3008); RTK join glasses AP / session busy — [3501–3506](#rtk-softap-shared-errors-3501---3506).
 
 > For Jieli OTA in-progress error codes, please refer to the [official OTA documentation](https://doc.zh-jieli.com/Apps/Android/ota/zh-cn/master/development/interface_desc.html#id7).

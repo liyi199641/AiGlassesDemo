@@ -59,6 +59,7 @@ class DeviceControlViewModel @Inject constructor(
             isMusicPlaying = action.isMusicPlaying,
             isImporting = action.isImporting,
             isWearing = action.isWearing,
+            offvoiceLicensed = local.offvoiceLicensed,
             aiPhotoBleResult = aiPhotoResult,
         )
     }.stateIn(
@@ -92,6 +93,18 @@ class DeviceControlViewModel @Inject constructor(
                                 featuresConfigInfo = config,
                                 featureSupportRows = DeviceFeaturesMapper.toFeatureSupportRows(config),
                             )
+                        }
+                    }
+
+                    is CmdResultEvent.DeviceSettingsStateEvent -> {
+                        event.data.offvoiceLicensed?.let { licensed ->
+                            _localState.update { it.copy(offvoiceLicensed = licensed) }
+                        }
+                    }
+
+                    is CmdResultEvent.OfflineVoiceLicenseWriteResult -> {
+                        if (event.success) {
+                            _localState.update { it.copy(offvoiceLicensed = true) }
                         }
                     }
 
@@ -316,6 +329,11 @@ class DeviceControlViewModel @Inject constructor(
         deviceActionStateManager.refreshActionState()
         GlassesManage.getMediaFileCount()
         GlassesManage.getDeviceStorage()
+        GlassesManage.getDeviceSettingsState()
+    }
+
+    fun loadOffvoiceLicenseState() {
+        GlassesManage.getDeviceSettingsState()
     }
 
     private inline fun sendCommand(command: () -> Unit) {
@@ -331,5 +349,6 @@ private data class DeviceControlLocalState(
     val featuresConfigInfo: com.fission.wear.glasses.sdk.data.model.GlassesFeaturesConfigInfo? = null,
     val featureSupportRows: List<FeatureSupportRow> = emptyList(),
     val awaitingAiPhotoBleResult: Boolean = false,
+    val offvoiceLicensed: Boolean? = null,
     val aiPhotoBleResult: AiPhotoBleResult = AiPhotoBleResult(),
 )

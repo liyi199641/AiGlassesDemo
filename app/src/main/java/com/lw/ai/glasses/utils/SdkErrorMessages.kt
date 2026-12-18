@@ -48,7 +48,7 @@ object SdkErrorMessages {
                 GlassesConstant.ERROR_CODE_WIFI_CLOSED ->
                 lyWifiMessage(context, code)
             in GlassesConstant.ERROR_CODE_RTK_AP_ENABLE_FAILED..
-                GlassesConstant.ERROR_CODE_RTK_WIFI_JOIN_TIMEOUT ->
+                GlassesConstant.ERROR_CODE_RTK_WIFI_SESSION_BUSY ->
                 rtkSoftApMessage(context, code)
             in GlassesConstant.ERROR_CODE_DOWNLOAD_GET_FILE_LIST_FAILED..
                 GlassesConstant.ERROR_CODE_DOWNLOAD_DELETE ->
@@ -66,7 +66,7 @@ object SdkErrorMessages {
     fun forOta(context: Context, code: Int, fallbackReason: String = ""): String {
         val customized = when (code) {
             in GlassesConstant.ERROR_CODE_RTK_AP_ENABLE_FAILED..
-                GlassesConstant.ERROR_CODE_RTK_WIFI_JOIN_TIMEOUT ->
+                GlassesConstant.ERROR_CODE_RTK_WIFI_SESSION_BUSY ->
                 rtkSoftApMessage(context, code)
             in GlassesConstant.ERROR_CODE_RTK_OTA_PACKAGE_INVALID..
                 GlassesConstant.ERROR_CODE_RTK_OTA_DFU_PROCEDURE_FAILED ->
@@ -100,7 +100,7 @@ object SdkErrorMessages {
     /** RTK SoftAP 开 AP / 连热点失败（媒体同步 / 直播 / OTA 共用） */
     fun isRtkSoftApFail(code: Int): Boolean =
         code in GlassesConstant.ERROR_CODE_RTK_AP_ENABLE_FAILED..
-            GlassesConstant.ERROR_CODE_RTK_WIFI_JOIN_TIMEOUT
+            GlassesConstant.ERROR_CODE_RTK_WIFI_SESSION_BUSY
 
     fun isDownloadFail(code: Int): Boolean =
         code in GlassesConstant.ERROR_CODE_DOWNLOAD_GET_FILE_LIST_FAILED..
@@ -135,6 +135,8 @@ object SdkErrorMessages {
             context.getString(R.string.error_rtk_wifi_join_failed)
         RtkSoftApErrors.CODE_WIFI_JOIN_TIMEOUT ->
             context.getString(R.string.error_rtk_wifi_join_timeout)
+        RtkSoftApErrors.CODE_WIFI_SESSION_BUSY ->
+            RtkSoftApErrors.defaultReason(RtkSoftApErrors.CODE_WIFI_SESSION_BUSY)
         else -> RtkSoftApErrors.defaultReason(code)
     }
 

@@ -175,6 +175,10 @@
     <string name="device_status">设备状态</string>
     <string name="device_status_summary">刷新电量、动作状态、媒体数量和存储信息</string>
     <string name="refresh_device_status">刷新设备状态</string>
+    <string name="offvoice_license_status_label">友杰离线语音授权：%1$s</string>
+    <string name="offvoice_license_status_authorized">已授权</string>
+    <string name="offvoice_license_status_unauthorized">未授权</string>
+    <string name="offvoice_license_status_unknown">未知</string>
     <string name="action_status_taking_photo">拍照中</string>
     <string name="action_status_photo_idle">未拍照</string>
     <string name="ai_photo_ble_result_title">AI 识图 BLE 回传结果</string>

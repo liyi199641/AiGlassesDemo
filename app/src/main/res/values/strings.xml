@@ -175,6 +175,10 @@
     <string name="device_status">Device Status</string>
     <string name="device_status_summary">Refresh battery, action status, media count, and storage info</string>
     <string name="refresh_device_status">Refresh Device Status</string>
+    <string name="offvoice_license_status_label">Youjie offline voice: %1$s</string>
+    <string name="offvoice_license_status_authorized">Authorized</string>
+    <string name="offvoice_license_status_unauthorized">Not authorized</string>
+    <string name="offvoice_license_status_unknown">Unknown</string>
     <string name="action_status_taking_photo">Taking photo…</string>
     <string name="action_status_photo_idle">Not taking photo</string>
     <string name="ai_photo_ble_result_title">AI Photo BLE Upload Result</string>

@@ -40,6 +40,8 @@ data class DeviceControlUiState(
     val isMusicPlaying: Boolean = false,
     val isImporting: Boolean = false,
     val isWearing: Boolean? = null,
+    /** 友杰离线语音授权（0x080A）；null 未上报 */
+    val offvoiceLicensed: Boolean? = null,
     val aiPhotoBleResult: AiPhotoBleResult = AiPhotoBleResult(),
 )
 
